@@ -1,0 +1,397 @@
+﻿import { useState, useRef, useEffect } from 'react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Bot, X, Send, Mic, MicOff, Loader2, Volume2, VolumeX, Edit2 } from 'lucide-react';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { useToast } from '@/hooks/use-toast';
+import { toast as sonnerToast } from 'sonner';
+
+interface Message {
+  id: string;
+  type: 'user' | 'bot';
+  content: string;
+  timestamp: Date;
+  language?: 'en' | 'te';
+}
+
+const generateSmartResponse = (question: string, lang: string): string => {
+  const q = question.toLowerCase();
+  
+  // Telugu conversational responses - Check first!
+  if (lang === 'te' || lang === 'tel') {
+    if (q.includes('తెలుగు') && (q.includes('వచ్చా') || q.includes('తెలుసా'))) {
+      return 'అవును, నాకు తెలుగు వచ్చు! మీరు ఏమి అడగాలనుకుంటున్నారు?';
+    }
+    if (q.includes('పేరు') || q.includes('నువ్వు ఎవరు') || q.includes('who')) {
+      return 'నేను గ్రామమిత్ర AI సహాయకుడిని. నేను ఆరోగ్యం, విద్య, ఫిర్యాదులు మరియు ప్రభుత్వ పథకాల గురించి సహాయం చేయగలను. మీకు ఏమి కావాలి?';
+    }
+    if (q.includes('హలో') || q.includes('హాయ్') || q.includes('hello') || q.includes('hi')) {
+      return 'హలో! నమస్కారం! నేను మీకు ఎలా సహాయం చేయగలను?';
+    }
+  }
+  
+  // English conversational - Check telugu keyword specifically
+  if (q.includes('telugu') && (q.includes('know') || q.includes('speak') || q.includes('vacha'))) {
+    return 'Yes, I know Telugu! నాకు తెలుగు వచ్చు. How can I help you?';
+  }
+  if ((q.includes('hello') || q.includes('hi') || q.includes('hey')) && !q.includes('తెలుగు')) {
+    return 'Hello! I\'m GramMitra AI. How can I help you today?';
+  }
+  if (q.includes('who are you') || q.includes('your name')) {
+    return 'I am GramMitra AI assistant. I can help with health, grievances, education, and more!';
+  }
+  
+  if (q.includes('fever')) {
+    return lang === 'en' 
+      ? 'If you have a fever:\n\n1. Rest and stay hydrated\n2. Take paracetamol (500-650mg)\n3. Monitor temperature every 4 hours\n4. Apply cool compress\n5. Seek medical help if fever persists 3+ days or exceeds 103F\n\nCall 108 for emergency.'
+      : 'జవర ఉట:\n\n1. వశరత తసకడ\n2. పరసటమల తసకడ\n3. ఉషణగరతన పరశలచడ\n4. చలలన కదప పటటకడ\n5. 3 రజల లద 103F మచత వదయడన సపరదచడ';
+  }
+  
+  if (q.includes('grievance') || q.includes('complaint')) {
+    return lang === 'en'
+      ? 'To submit a grievance:\n\n1. Click Grievances in menu\n2. Fill personal details\n3. Enter address (street, pincode)\n4. Select category\n5. Describe issue\n6. Submit\n\nYou will receive a tracking number within 24 hours.'
+      : 'ఫరయద సమరపచడనక:\n\n1. మనల ఫరయదల కలక చయడ\n2. వయకతగత వవరల నమద చయడ\n3. చరనమ ఇవవడ\n4. వరగ ఎచకడ\n5. సమసయ వవరచడ';
+  }
+  
+  if (q.includes('education') || q.includes('school')) {
+    return lang === 'en'
+      ? 'Education services:\n\n School admission (ages 6-14, free)\n Scholarships available\n Mid-day meals\n DIKSHA online learning\n Certificates available\n\nVisit nearest school office for details.'
+      : 'వదయ సవల:\n\n పఠశల పరవశ (6-14 సవతసరల, ఉచత)\n సకలరషపల\n మధయహన భజన\n DIKSHA ఆనలన లరనగ';
+  }
+  
+  // For ANY question - give natural, conversational responses
+  const responses = [
+    `That's an interesting question! "${question}" - Let me think about that. I'm here to chat about anything you'd like. What specifically would you like to know?`,
+    `You asked about "${question}". I'd love to help! Could you tell me a bit more so I can give you a better answer?`,
+    `Interesting! Regarding "${question}" - I can discuss various topics with you. What aspect interests you most?`,
+    `Good question about "${question}"! I'm here for general conversations. Feel free to ask me anything - about science, history, daily life, or just chat!`,
+  ];
+  
+  return responses[Math.floor(Math.random() * responses.length)];
+};
+
+export default function AIChat() {
+  const [isOpen, setIsOpen] = useState(false);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [inputText, setInputText] = useState('');
+  const [isRecording, setIsRecording] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const { language } = useLanguage();
+  const { toast } = useToast();
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll to bottom when new messages arrive
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  useEffect(() => {
+    if (isOpen && messages.length === 0) {
+      const welcomeMessage: Message = {
+        id: Date.now().toString(),
+        type: 'bot',
+        content: language === 'en' 
+          ? 'Hello! I am GramMitra AI Assistant. I can help with health, education, grievances, and more. What would you like to know?'
+          : 'నమసకర! నన గరమమతర AI సహయకడన. ఆరగయ, వదయ, ఫరయదల మరయ మరననటల సహయ చయగలన.',
+        timestamp: new Date(),
+      };
+      setMessages([welcomeMessage]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, language]);
+
+  const handleSendMessage = async () => {
+    if (!inputText.trim() || isProcessing) return;
+
+    const userMessage: Message = {
+      id: Date.now().toString(),
+      type: 'user',
+      content: inputText,
+      timestamp: new Date(),
+    };
+
+    setMessages(prev => [...prev, userMessage]);
+    const currentInput = inputText;
+    setInputText('');
+    setIsProcessing(true);
+
+    try {
+      const aiResponse = generateSmartResponse(currentInput, language);
+      const botMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        type: 'bot',
+        content: aiResponse,
+        timestamp: new Date(),
+      };
+      setMessages(prev => [...prev, botMessage]);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const startRecording = async () => {
+    try {
+      // Check if speech recognition is available
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const SpeechRecognition = (window as any).webkitSpeechRecognition || (window as any).SpeechRecognition;
+      
+      if (!SpeechRecognition) {
+        toast({ 
+          title: language === 'en' ? 'Not Supported' : 'మద్దతు లేదు',
+          description: language === 'en' ? 'Speech recognition is not supported in this browser' : 'ఈ బ్రౌజర్‌లో స్పీచ్ రికగ్నిషన్ మద్దతు లేదు',
+          variant: 'destructive' 
+        });
+        return;
+      }
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const recognition = new SpeechRecognition() as any;
+      recognition.lang = language === 'en' ? 'en-US' : 'te-IN';
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      setIsRecording(true);
+      setIsProcessing(true);
+
+      recognition.onstart = () => {
+        // Visual indicator is now shown in the chat interface
+      };
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      recognition.onresult = async (event: any) => {
+        const transcript = event.results[0][0].transcript;
+        
+        // Add user message
+        const userMessage: Message = {
+          id: Date.now().toString(),
+          type: 'user',
+          content: `🎤 ${transcript}`,
+          timestamp: new Date(),
+        };
+
+        setMessages(prev => [...prev, userMessage]);
+
+        // Generate and add AI response
+        const aiResponse = generateSmartResponse(transcript, language);
+
+        const botMessage: Message = {
+          id: (Date.now() + 1).toString(),
+          type: 'bot',
+          content: aiResponse,
+          timestamp: new Date(),
+        };
+
+        setMessages(prev => [...prev, botMessage]);
+
+        // Speak the response
+        speakResponse(aiResponse);
+      };
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      recognition.onerror = (event: any) => {
+        console.error('Speech recognition error:', event.error);
+        toast({ 
+          title: language === 'en' ? 'Recognition Error' : 'గుర్తింపు లోపం',
+          description: language === 'en' ? 'Could not understand audio' : 'ఆడియో అర్థం కాలేదు',
+          variant: 'destructive' 
+        });
+      };
+
+      recognition.onend = () => {
+        setIsRecording(false);
+        setIsProcessing(false);
+      };
+
+      // Start recognition
+      recognition.start();
+
+    } catch (error) {
+      console.error(error);
+      setIsRecording(false);
+      setIsProcessing(false);
+      toast({ 
+        title: language === 'en' ? 'Microphone Error' : 'మైక్రోఫోన్ లోపం',
+        description: language === 'en' ? 'Could not access microphone' : 'మైక్రోఫోన్ యాక్సెస్ చేయలేకపోయింది',
+        variant: 'destructive' 
+      });
+    }
+  };
+
+  const stopRecording = () => {
+    // Speech recognition stops automatically after speech ends
+    setIsRecording(false);
+  };
+
+  // Text-to-Speech for bot responses
+  const speakResponse = (text: string) => {
+    try {
+      // Cancel any ongoing speech
+      window.speechSynthesis.cancel();
+
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = language === 'en' ? 'en-US' : 'te-IN';
+      utterance.rate = 0.9; // Slightly slower for clarity
+      utterance.pitch = 1;
+      utterance.volume = 1;
+
+      // Get appropriate voice
+      const voices = window.speechSynthesis.getVoices();
+      const voice = voices.find(v => v.lang.startsWith(language === 'en' ? 'en' : 'te')) || voices[0];
+      if (voice) utterance.voice = voice;
+
+      window.speechSynthesis.speak(utterance);
+    } catch (error) {
+      console.error('Text-to-speech error:', error);
+    }
+  };
+
+  const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSendMessage();
+    }
+  };
+
+  return (
+    <>
+      {!isOpen && (
+        <Button
+          onClick={() => setIsOpen(true)}
+          className="fixed bottom-6 right-6 w-16 h-16 rounded-full shadow-2xl hover:shadow-3xl transition-all duration-300 hover:scale-110 z-50 bg-gradient-to-br from-blue-600 via-purple-600 to-pink-600 border-2 border-white"
+          size="icon"
+        >
+          <Bot className="w-8 h-8 text-white animate-pulse" />
+        </Button>
+      )}
+
+      {isOpen && (
+        <Card className="fixed bottom-6 right-6 w-[420px] h-[650px] shadow-2xl z-50 flex flex-col border-2">
+          <CardHeader className="bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 text-white p-4 flex flex-row items-center justify-between space-y-0 rounded-t-lg">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center">
+                <Bot className="w-6 h-6 text-purple-600" />
+              </div>
+              <div>
+                <CardTitle className="text-lg font-bold">
+                  {language === 'en' ? 'GramMitra AI' : 'గరమమతర AI'}
+                </CardTitle>
+                <p className="text-xs text-blue-100">
+                  {language === 'en' ? 'Always here to help' : 'ఎలలపపడ సహయ'}
+                </p>
+              </div>
+            </div>
+            <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)} className="text-white hover:bg-white/20 rounded-full">
+              <X className="w-5 h-5" />
+            </Button>
+          </CardHeader>
+
+          <CardContent className="flex-1 p-0 flex flex-col overflow-hidden">
+            <ScrollArea className="flex-1 p-4" ref={scrollAreaRef}>
+              <div className="space-y-4">
+                {messages.map((message) => (
+                  <div key={message.id} className={`flex items-start gap-3 ${message.type === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
+                    {message.type === 'bot' && (
+                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center flex-shrink-0">
+                        <Bot className="w-5 h-5 text-white" />
+                      </div>
+                    )}
+                    <div className={`rounded-2xl px-4 py-3 max-w-[75%] whitespace-pre-wrap ${message.type === 'user' ? 'bg-gradient-to-br from-blue-500 to-purple-600 text-white rounded-tr-none' : 'bg-gray-100 text-gray-800 rounded-tl-none'}`}>
+                      <p className="text-sm leading-relaxed">{message.content}</p>
+                      <span className="text-xs opacity-70 mt-1 block">
+                        {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+
+                {/* Recording Indicator */}
+                {isRecording && (
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-red-500 to-pink-600 flex items-center justify-center animate-pulse">
+                      <Mic className="w-5 h-5 text-white" />
+                    </div>
+                    <div className="bg-gradient-to-r from-red-50 to-pink-50 border border-red-200 rounded-2xl rounded-tl-none px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <div className="flex gap-1">
+                          <div className="w-1 h-4 bg-red-500 rounded-full animate-pulse"></div>
+                          <div className="w-1 h-4 bg-red-500 rounded-full animate-pulse" style={{ animationDelay: '0.2s' }}></div>
+                          <div className="w-1 h-4 bg-red-500 rounded-full animate-pulse" style={{ animationDelay: '0.4s' }}></div>
+                        </div>
+                        <span className="text-sm font-medium text-red-700">
+                          {language === 'en' ? '🎤 Listening... Speak now!' : '🎤 వింటున్నాను... ఇప్పుడు మాట్లాడండి!'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Processing Indicator */}
+                {isProcessing && !isRecording && (
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+                      <Bot className="w-5 h-5 text-white" />
+                    </div>
+                    <div className="bg-gray-100 rounded-2xl rounded-tl-none px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <Loader2 className="w-4 h-4 animate-spin text-purple-600" />
+                        <span className="text-sm text-gray-600">
+                          {language === 'en' ? 'AI is thinking...' : 'AI ఆలోచిస్తోంది...'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                
+                {/* Invisible element for auto-scroll */}
+                <div ref={messagesEndRef} />
+              </div>
+            </ScrollArea>
+
+            <div className="p-4 border-t bg-gray-50">
+              <div className="flex items-center gap-2">
+                <Input
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  onKeyPress={handleKeyPress}
+                  placeholder={language === 'en' ? 'Ask me anything...' : 'ఏదన అడగడ...'}
+                  disabled={isProcessing || isRecording}
+                  className="flex-1 rounded-full border-2 border-purple-200 focus:border-purple-500 px-4"
+                />
+                
+                <Button
+                  onClick={isRecording ? stopRecording : startRecording}
+                  disabled={isProcessing}
+                  size="icon"
+                  variant={isRecording ? 'destructive' : 'outline'}
+                  className={`rounded-full ${isRecording ? 'bg-red-500 hover:bg-red-600 animate-pulse' : 'border-2 border-purple-500 hover:bg-purple-50'}`}
+                >
+                  {isRecording ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5 text-purple-600" />}
+                </Button>
+
+                <Button
+                  onClick={handleSendMessage}
+                  disabled={!inputText.trim() || isProcessing || isRecording}
+                  size="icon"
+                  className="rounded-full bg-gradient-to-br from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
+                >
+                  <Send className="w-5 h-5" />
+                </Button>
+              </div>
+              
+              <p className="text-xs text-center text-gray-500 mt-2">
+                {language === 'en' ? 'Ask about health, education, schemes, weather, and more!' : 'ఆరగయ, వదయ, పథకల మరయ మరననట గరచ అడగడ!'}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </>
+  );
+}

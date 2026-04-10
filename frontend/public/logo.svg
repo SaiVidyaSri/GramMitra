@@ -1,0 +1,30 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Background gradient circle -->
+  <circle cx="256" cy="256" r="256" fill="url(#gradient)"/>
+  
+  <!-- House/Village icon -->
+  <path d="M256 140L360 220V380H320V280H192V380H152V220L256 140Z" fill="white"/>
+  <path d="M240 320H272V380H240V320Z" fill="white"/>
+  <rect x="200" y="240" width="32" height="32" rx="4" fill="white"/>
+  <rect x="280" y="240" width="32" height="32" rx="4" fill="white"/>
+  
+  <!-- Network/Connection dots -->
+  <circle cx="120" cy="256" r="16" fill="white" opacity="0.8"/>
+  <circle cx="392" cy="256" r="16" fill="white" opacity="0.8"/>
+  <circle cx="256" cy="100" r="16" fill="white" opacity="0.8"/>
+  <circle cx="256" cy="412" r="16" fill="white" opacity="0.8"/>
+  
+  <!-- Connection lines -->
+  <line x1="136" y1="256" x2="152" y2="256" stroke="white" stroke-width="4" opacity="0.6"/>
+  <line x1="360" y1="256" x2="376" y2="256" stroke="white" stroke-width="4" opacity="0.6"/>
+  <line x1="256" y1="116" x2="256" y2="140" stroke="white" stroke-width="4" opacity="0.6"/>
+  <line x1="256" y1="380" x2="256" y2="396" stroke="white" stroke-width="4" opacity="0.6"/>
+  
+  <defs>
+    <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0EA5E9;stop-opacity:1" />
+      <stop offset="50%" style="stop-color:#6366F1;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#8B5CF6;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+</svg>
